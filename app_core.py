@@ -9,7 +9,7 @@ from xml.etree import ElementTree as ET
 
 from PIL import Image, ImageDraw, ImageFont
 
-from gerar_painel import ROOT, build_sheets, summarize, tier_value, write_xlsx, month_weeks, month_weeks
+from gerar_painel import ROOT, build_sheets, summarize as _summarize_uncached, tier_value, write_xlsx, month_weeks, month_weeks
 from painel_persistence import (
     RemotePersistenceError,
     configure_remote_persistence,
@@ -22,6 +22,23 @@ NS={"m":"http://schemas.openxmlformats.org/spreadsheetml/2006/main","r":"http://
 PUBLISHED_PATH=Path(os.environ.get("PAINEL_DATA_PATH",ROOT/"data"/"dados_publicados.json"))
 BASE_SELLER_DEFAULTS=[]
 RECIFE_TZ=ZoneInfo("America/Recife")
+
+# O resumo comercial é puro: cachear por conteúdo dos dados e configurações
+# evita repetir os cálculos completos a cada interação do Streamlit.
+_SUMMARY_CACHE_FUNCTION = None
+
+
+def summarize(rows, cfg):
+    global _SUMMARY_CACHE_FUNCTION
+    if _SUMMARY_CACHE_FUNCTION is None:
+        import streamlit as st
+
+        @st.cache_data(ttl=120, max_entries=32, show_spinner=False)
+        def _cached_summary(data_rows, config):
+            return _summarize_uncached(data_rows, config)
+
+        _SUMMARY_CACHE_FUNCTION = _cached_summary
+    return _SUMMARY_CACHE_FUNCTION(rows, cfg)
 ALIASES={
  "data_venda":("data venda","data da venda","data","dt venda","criado em","data cadastro"),
  "vendedor":("vendedor","colaborador","consultor","nome vendedor","usuario","responsavel"),
@@ -292,9 +309,9 @@ def save_conciliation_settings(base, *, registry=None, goals=None):
                    updated_at=datetime.fromisoformat(metadata["atualizado_em"]))
 
 
-def load_published(base):
+def load_published(base, force_refresh=False):
     if remote_persistence_enabled():
-        try:payload=load_remote_payload()
+        try:payload=load_remote_payload(force_refresh=force_refresh)
         except RemotePersistenceError as exc:
             raise RuntimeError(f"Não foi possível carregar os dados permanentes: {exc}") from exc
         if payload is not None:
@@ -2913,7 +2930,8 @@ section.main>div{margin-top:0!important;padding-top:.35rem!important}
     base=json.loads((ROOT/"config.json").read_text(encoding="utf-8"))
     global BASE_SELLER_DEFAULTS
     BASE_SELLER_DEFAULTS=copy.deepcopy(base.get("vendedores",[]))
-    try:rows,cfg,metadata=load_published(base)
+    force_remote_refresh = bool(st.session_state.pop("commercial_force_refresh", False))
+    try:rows,cfg,metadata=load_published(base, force_refresh=force_remote_refresh)
     except Exception as exc:st.error(f"A base publicada não pôde ser carregada: {exc}");return
     incoming_token=st.query_params.get("auth")
     if not st.session_state.get("dashboard_autenticado",False) and incoming_token:
