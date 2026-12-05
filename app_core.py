@@ -1541,8 +1541,14 @@ def daily_ranking_png(ranking,reference_day,week_index,week_ranges,team_name=Non
 def weekly_tiers(cfg):
     return sorted(cfg.get("premiacao_semanal",[]),key=lambda x:int(x.get("vendas",0)))
 
-def weekly_game_level(sales,cfg):
-    tiers=weekly_tiers(cfg)
+def weekly_tiers_for_period(cfg,week_start=None,week_end=None):
+    # Exceção válida somente para a semana em andamento de 30/11 a 06/12/2026.
+    if week_start==date(2026,11,30) and week_end==date(2026,12,6):
+        return [{"vendas":12,"premio":50},{"vendas":14,"premio":100},{"vendas":18,"premio":150}]
+    return weekly_tiers(cfg)
+
+def weekly_game_level(sales,cfg,week_start=None,week_end=None):
+    tiers=weekly_tiers_for_period(cfg,week_start,week_end)
     conquered=[i for i,t in enumerate(tiers) if sales>=int(t.get("vendas",0)) and float(t.get("premio",0) or 0)>0]
     if not conquered:return 0
     idx=conquered[-1]
@@ -1550,15 +1556,8 @@ def weekly_game_level(sales,cfg):
     # Escala proporcional 1..6; primeira faixa=1 e maior faixa=6.
     return max(1,min(6,1+int(idx*5/(len(tiers)-1))))
 
-def weekly_next_goal(sales,cfg):
-    # Campanha Black Zerada: 23 a 29/11/2026.
-    # Nesta semana, 12 vendas atingem o teto de R$ 100, sem novas faixas.
-    today=datetime.now(RECIFE_TZ).date()
-    black_week_start=date(2026,11,23)
-    black_week_end=date(2026,11,29)
-    if black_week_start<=today<=black_week_end and int(sales or 0)>=12:
-        return None
-    tiers=weekly_tiers(cfg)
+def weekly_next_goal(sales,cfg,week_start=None,week_end=None):
+    tiers=weekly_tiers_for_period(cfg,week_start,week_end)
     nxt=next((t for t in tiers if int(t.get("vendas",0))>sales),None)
     if not nxt:return None
     target=int(nxt.get("vendas",0)); prize=float(nxt.get("premio",0) or 0)
@@ -1573,16 +1572,18 @@ def weekly_week_labels(cfg,max_weeks,current_index):
     return labels
 
 def weekly_rank_gamified_html(team,week_index,cfg,is_current):
+    week_ranges=month_weeks(int(cfg["ano"]),int(cfg["mes"]))
+    week_start,week_end=week_ranges[week_index] if week_index<len(week_ranges) else (None,None)
     ranked=sorted(team,key=lambda x:((x.get("semanas",[])[week_index] if week_index<len(x.get("semanas",[])) else 0),(x.get("premios",[])[week_index] if week_index<len(x.get("premios",[])) else 0)),reverse=True)
     rows=[]
     for pos,x in enumerate(ranked,1):
         sales=int(x.get("semanas",[])[week_index] if week_index<len(x.get("semanas",[])) else 0)
         prize=float(x.get("premios",[])[week_index] if week_index<len(x.get("premios",[])) else 0)
-        level=weekly_game_level(sales,cfg) if prize>0 else 0
+        level=weekly_game_level(sales,cfg,week_start,week_end) if prize>0 else 0
         emojis='🤑'*level
         target=''
         if is_current:
-            nxt=weekly_next_goal(sales,cfg)
+            nxt=weekly_next_goal(sales,cfg,week_start,week_end)
             if nxt:
                 target=f'<div class="weekly-target">🎯 Faltam <b>{nxt["missing"]}</b> vendas para <b>{money(nxt["prize"])}</b></div>'
             else:
@@ -1696,7 +1697,7 @@ def weekly_prize_ranking_png(team,week_index,cfg):
         draw.text((128,y+18),name,font=name_font,fill="#172033")
         draw.text((128,y+53),f"CLASSIFICAÇÃO: {item['classificacao']}",
                   font=_daily_font(14,True),fill=item["cor_classificacao"])
-        next_goal=weekly_next_goal(item["vendas"],cfg)
+        next_goal=weekly_next_goal(item["vendas"],cfg,week_start,week_end)
         if next_goal:
             status=f"FALTAM {next_goal['missing']} VENDAS PARA {money(next_goal['prize'])}"
             status_color="#08733F"
