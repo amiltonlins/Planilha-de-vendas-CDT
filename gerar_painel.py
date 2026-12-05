@@ -11,6 +11,7 @@ import csv
 import json
 from collections import defaultdict
 from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 from xml.sax.saxutils import escape
@@ -194,7 +195,7 @@ def summarize(rows, cfg):
         elapsed=[d for d in scheduled if d<=cutoff]; days_worked=len(elapsed); avg=qty/days_worked if days_worked else 0; projection=round(avg*len(scheduled)) if days_worked else 0; minimum=40
         weeks=[sum(a<=x["data_venda"]<=b for x in sales) for a,b in weeks_ranges]
         # Exceção temporária: somente enquanto a semana corrente estiver em andamento.
-        today=datetime.now().date()
+        today=datetime.now(ZoneInfo('America/Recife')).date()
         exceptional_week=(date(2026,12,1),date(2026,12,6))
         exceptional_tiers=[{"vendas":12,"premio":50},{"vendas":14,"premio":100},{"vendas":18,"premio":150}]
         prizes=[
