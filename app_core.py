@@ -1265,10 +1265,18 @@ div[data-testid="stPopoverBody"] .stButton button:hover{background:#F1F5F9!impor
 </style>"""
 
 
+def weekly_display_ranges(cfg):
+    """Intervalos da visão semanal, incluindo 30/11 na primeira semana de dezembro/2026."""
+    ranges=month_weeks(int(cfg["ano"]),int(cfg["mes"]))
+    if int(cfg["ano"])==2026 and int(cfg["mes"])==12 and ranges and ranges[0][0]==date(2026,12,1):
+        ranges[0]=(date(2026,11,30),date(2026,12,6))
+    return ranges
+
+
 def weekly_current_index(cfg,max_weeks,today=None):
     """Índice visual da semana atual sem alterar a regra de cálculo das semanas."""
     today=today or date.today()
-    ranges=month_weeks(int(cfg["ano"]),int(cfg["mes"]))[:max_weeks]
+    ranges=weekly_display_ranges(cfg)[:max_weeks]
     if not ranges:return 0
     if today.year==int(cfg["ano"]) and today.month==int(cfg["mes"]):
         return next((i for i,(a,b) in enumerate(ranges) if a<=today<=b),max_weeks-1)
@@ -1290,7 +1298,7 @@ def daily_performance(sales):
 def daily_ranking_rows(team,rows,cfg,reference_day=None):
     """Monta o ranking do dia sem alterar os cálculos mensais ou semanais oficiais."""
     reference_day=reference_day or datetime.now(RECIFE_TZ).date()
-    week_ranges=month_weeks(int(cfg["ano"]),int(cfg["mes"]))
+    week_ranges=weekly_display_ranges(cfg)
     week_index=next((i for i,(start,end) in enumerate(week_ranges) if start<=reference_day<=end),None)
     last_day=week_ranges[-1][1].day if week_ranges else 1
     cutoff_day=max(1,min(int(cfg.get("dia_referencia",1) or 1),last_day))
@@ -1544,7 +1552,7 @@ def weekly_tiers(cfg):
 def weekly_tiers_for_period(cfg,week_start=None,week_end=None):
     # Exceção temporária: somente na semana corrente de 30/11 a 06/12/2026.
     today=datetime.now(RECIFE_TZ).date()
-    if week_end==date(2026,12,6) and week_start in (date(2026,11,30),date(2026,12,1)) and date(2026,11,30)<=today<=date(2026,12,6):
+    if week_start==date(2026,11,30) and week_end==date(2026,12,6) and date(2026,11,30)<=today<=date(2026,12,6):
         return [{"vendas":12,"premio":50},{"vendas":14,"premio":100},{"vendas":18,"premio":150}]
     return weekly_tiers(cfg)
 
