@@ -95,9 +95,29 @@ class ConciliationTests(unittest.TestCase):
 
     def test_calendar(self):
         self.assertEqual(useful_days(date(2026, 9, 1), date(2026, 9, 7)), 6)
-        self.assertEqual(weeks(2026, 2)[-1], (date(2026, 2, 23), date(2026, 2, 28)))
-        self.assertEqual(weeks(2026, 9)[-1], (date(2026, 9, 28), date(2026, 9, 30)))
+        self.assertEqual(weeks(2026, 2)[0], (date(2026, 1, 26), date(2026, 2, 1)))
+        self.assertEqual(weeks(2026, 2)[-1], (date(2026, 2, 23), date(2026, 3, 1)))
+        self.assertEqual(weeks(2026, 9)[0], (date(2026, 8, 31), date(2026, 9, 6)))
+        self.assertEqual(weeks(2026, 9)[-1], (date(2026, 9, 28), date(2026, 10, 4)))
         self.assertIn((date(2026, 11, 9), date(2026, 11, 15)), weeks(2026, 11))
+
+
+    def test_cross_month_week_is_complete_and_awarded_in_closing_month(self):
+        days = ["30/11/2026", "01/12/2026", "02/12/2026", "03/12/2026",
+                "04/12/2026", "05/12/2026", "06/12/2026"]
+        rows, _ = parse_rows([HEADER] + [
+            raw(day=days[i % len(days)], qias=10, registration=str(i))
+            for i in range(20)
+        ])
+        tiers = parse_tiers(CONFIG)
+        november = summarize(rows, tiers, 2026, 11, date(2026, 12, 7))
+        december = summarize(rows, tiers, 2026, 12, date(2026, 12, 7))
+        self.assertEqual(november[0]["weekly_award"], 0)
+        self.assertEqual(december[0]["weekly_award"], 50)
+        ranking = weekly_ranking(rows, {"ANANNDA BRITO": "ANANNDA BRITO"},
+                                 date(2026, 11, 30), date(2026, 12, 6),
+                                 date(2026, 12, 7), tiers["weekly"])[0]
+        self.assertEqual((ranking["qias"], ranking["changes"], ranking["earned_award"]), (200, 20, 50))
 
     def test_weekly_columns_reordered(self):
         config = CONFIG[:5] + [["SEMANAL CONCILIAÇÃO"], ["RÉGUA", "QIA'S", "TROCAS", "VALOR"], ["1ª", 170, 20, 50]]
@@ -106,8 +126,8 @@ class ConciliationTests(unittest.TestCase):
     def test_closed_weeks_only_and_zero_people(self):
         rows, _ = parse_rows([HEADER] + [raw(qias=10, registration=str(i)) for i in range(20)] + [raw(day="01/08/2026", name="ZERADO")])
         tiers = parse_tiers(CONFIG)
-        open_week = summarize(rows, tiers, 2026, 9, date(2026, 9, 7))
-        closed = summarize(rows, tiers, 2026, 9, date(2026, 9, 8))
+        open_week = summarize(rows, tiers, 2026, 9, date(2026, 9, 6))
+        closed = summarize(rows, tiers, 2026, 9, date(2026, 9, 7))
         self.assertEqual(open_week[0]["weekly_award"], 0)
         self.assertEqual(closed[0]["weekly_award"], 50)
         self.assertEqual(closed[1]["qias"], 0)
