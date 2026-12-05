@@ -150,13 +150,13 @@ def read_source(settings, session_factory=None):
 
 
 def weeks(year, month):
-    """Calendar weeks run Monday through Sunday, clipped to the selected month."""
+    """Return complete Monday-Sunday weeks intersecting the selected month."""
     first = date(year, month, 1)
     last = date(year, month, monthrange(year, month)[1])
     cursor = first - timedelta(days=first.weekday())
     periods = []
     while cursor <= last:
-        periods.append((max(first, cursor), min(last, cursor + timedelta(days=6))))
+        periods.append((cursor, cursor + timedelta(days=6)))
         cursor += timedelta(days=7)
     return periods
 
@@ -207,8 +207,11 @@ def summarize(records, tiers, year, month, today=None, registry=None):
         item["projected_tier"], item["projected_award"] = award_for(item["qias_projection"], item["changes_projection"], tiers["monthly"])
         item["weekly_award"] = Decimal(0)
         for a, b in weeks(year, month):
-            if b < today:
-                week = aggregate([r for r in rows if a <= r["date"] <= b])
+            # Attribute a completed week's prize to the month in which its Sunday falls.
+            # The calculation always uses the full Monday-Sunday period, including
+            # records from the adjacent month.
+            if b < today and start <= b <= end:
+                week = aggregate([r for r in records if r["key"] == key and a <= r["date"] <= b and r["date"] <= today])
                 item["weekly_award"] += award_for(week["qias"], week["changes"], tiers["weekly"])[1]
         item["commission_projection"] = item["projected_award"] + item["weekly_award"]
         next_tier = tiers["monthly"][item["tier"]] if item["tier"] < len(tiers["monthly"]) else None
