@@ -193,11 +193,12 @@ def summarize(rows, cfg):
         scheduled=workdays(year,month,seller.get("trabalha_sabado",cfg.get("calendario",{}).get("trabalha_sabado",True)),seller.get("trabalha_domingo",False),seller.get("data_inicio"),seller.get("data_desligamento"),seller.get("folgas",[]))
         elapsed=[d for d in scheduled if d<=cutoff]; days_worked=len(elapsed); avg=qty/days_worked if days_worked else 0; projection=round(avg*len(scheduled)) if days_worked else 0; minimum=40
         weeks=[sum(a<=x["data_venda"]<=b for x in sales) for a,b in weeks_ranges]
-        # Excepcionalmente na semana de 30/11 a 06/12/2026, usar faixas próprias.
+        # Exceção temporária: somente enquanto a semana corrente estiver em andamento.
+        today=datetime.now().date()
         exceptional_week=(date(2026,12,1),date(2026,12,6))
         exceptional_tiers=[{"vendas":12,"premio":50},{"vendas":14,"premio":100},{"vendas":18,"premio":150}]
         prizes=[
-            weekly_prize(x, exceptional_tiers if week_range==exceptional_week else cfg["premiacao_semanal"])
+            weekly_prize(x, exceptional_tiers if (week_range==exceptional_week and date(2026,11,30)<=today<=date(2026,12,6)) else cfg["premiacao_semanal"])
             if local_seller else 0
             for x,week_range in zip(weeks,weeks_ranges)
         ]
