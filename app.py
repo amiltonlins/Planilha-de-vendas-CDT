@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Camada de interação sobre o núcleo existente do painel."""
-# Redeploy marker: versão estável sem interceptação global de st.markdown.
+# Redeploy marker: atualização da regra excepcional de premiação semanal - 30/11 a 06/12/2026.
 import copy
 import html
 import inspect
