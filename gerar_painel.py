@@ -193,15 +193,23 @@ def summarize(rows, cfg):
         local_seller=active and franchise and category.lower() not in ("website","adm","freelance","canal nacional")
         scheduled=workdays(year,month,seller.get("trabalha_sabado",cfg.get("calendario",{}).get("trabalha_sabado",True)),seller.get("trabalha_domingo",False),seller.get("data_inicio"),seller.get("data_desligamento"),seller.get("folgas",[]))
         elapsed=[d for d in scheduled if d<=cutoff]; days_worked=len(elapsed); avg=qty/days_worked if days_worked else 0; projection=round(avg*len(scheduled)) if days_worked else 0; minimum=40
-        weeks=[sum(a<=x["data_venda"]<=b for x in sales) for a,b in weeks_ranges]
-        # Exceção temporária: somente enquanto a semana corrente estiver em andamento.
+        # A primeira semana de dezembro/2026 deve considerar também 30/11.
+        weekly_ranges=[
+            (date(2026,11,30),date(2026,12,6)) if (year==2026 and month==12 and a==date(2026,12,1) and b==date(2026,12,6)) else (a,b)
+            for a,b in weeks_ranges
+        ]
+        weeks=[
+            sum(a<=x["data_venda"]<=b for x in rows
+                if normalize_seller_name(x.get("vendedor",""))==normalize_seller_name(name))
+            for a,b in weekly_ranges
+        ]
+        # Exceção temporária apenas para a semana de 30/11 a 06/12/2026.
         today=datetime.now(ZoneInfo('America/Recife')).date()
-        exceptional_week=(date(2026,12,1),date(2026,12,6))
         exceptional_tiers=[{"vendas":12,"premio":50},{"vendas":14,"premio":100},{"vendas":18,"premio":150}]
         prizes=[
-            weekly_prize(x, exceptional_tiers if (week_range[1]==date(2026,12,6) and week_range[0] in (date(2026,11,30),date(2026,12,1)) and date(2026,11,30)<=today<=date(2026,12,6)) else cfg["premiacao_semanal"])
+            weekly_prize(x, exceptional_tiers if (week_range==(date(2026,11,30),date(2026,12,6)) and date(2026,11,30)<=today<=date(2026,12,6)) else cfg["premiacao_semanal"])
             if local_seller else 0
-            for x,week_range in zip(weeks,weeks_ranges)
+            for x,week_range in zip(weeks,weekly_ranges)
         ]
         neo=sum(x["neoenergia"].strip().lower() in ("sim","1","true","neoenergia celpe") for x in sales); neo_pct=neo/qty if qty else 0
         ruler=cfg["reguas_comissao"][official]
