@@ -1581,7 +1581,7 @@ def weekly_week_labels(cfg,max_weeks,current_index):
     return labels
 
 def weekly_rank_gamified_html(team,week_index,cfg,is_current):
-    week_ranges=month_weeks(int(cfg["ano"]),int(cfg["mes"]))
+    week_ranges=weekly_display_ranges(cfg)
     week_start,week_end=week_ranges[week_index] if week_index<len(week_ranges) else (None,None)
     ranked=sorted(team,key=lambda x:((x.get("semanas",[])[week_index] if week_index<len(x.get("semanas",[])) else 0),(x.get("premios",[])[week_index] if week_index<len(x.get("premios",[])) else 0)),reverse=True)
     rows=[]
@@ -1633,7 +1633,7 @@ def weekly_prize_ranking_png(team,week_index,cfg):
         ),
         reverse=True,
     )
-    week_ranges=month_weeks(int(cfg["ano"]),int(cfg["mes"]))
+    week_ranges=weekly_display_ranges(cfg)
     week_start,week_end=week_ranges[week_index]
     rows=[]
     for item in ranked:
