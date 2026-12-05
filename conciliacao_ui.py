@@ -275,7 +275,8 @@ def render_conciliacao(st, registry, save_registry, manager_password, goals=None
         elif view=="DIÁRIO":
             start=end=st.date_input("Dia",date(year,month,default_day),min_value=date(year,month,1),max_value=date(year,month,monthrange(year,month)[1]),key=f"conc_day_{year}_{month}")
             ranked=period_ranking(records,names,start,end,today)
-            week={r["key"]:r for r in period_ranking(records,names,*periods[(start.day-1)//7],today)}
+            selected_week=next((period for period in periods if period[0] <= start <= period[1]), periods[0])
+            week={r["key"]:r for r in period_ranking(records,names,*selected_week,today)}
             monthly={r["key"]:r for r in summary}
             for row in ranked:
                 row.update(color=daily_color(row["qias"]),week_qias=week[row["key"]]["qias"],month_qias=monthly[row["key"]]["qias"])
@@ -284,7 +285,8 @@ def render_conciliacao(st, registry, save_registry, manager_password, goals=None
             start,end=date(year,month,1),date(year,month,monthrange(year,month)[1])
             ranked=summary
             period=f"{month:02d}/{year}"
-        filtered=[r for r in month_rows if start<=r["date"]<=end]
+        source_rows = records if view == "SEMANAL" else month_rows
+        filtered=[r for r in source_rows if r["key"] in names and start<=r["date"]<=end and r["date"]<=today]
         totals=aggregate(filtered)
         if totals["cash_invalid"]:
             st.warning("Caixa e Ticket Médio parciais: há valores inválidos na coluna E. QIAs e trocas foram preservados. Consulte Gestão.")
@@ -300,7 +302,7 @@ def render_conciliacao(st, registry, save_registry, manager_password, goals=None
         st.markdown(ranking_html(ranked,view),unsafe_allow_html=True)
         png=ranking_png(ranked,view,period,totals,goals,payload["synced_at"])
         if view=="SEMANAL" and index:
-            previous=aggregate([r for r in month_rows if periods[index-1][0]<=r["date"]<=periods[index-1][1]])
+            previous=aggregate([r for r in records if r["key"] in names and periods[index-1][0]<=r["date"]<=periods[index-1][1] and r["date"]<=today])
             st.caption(f"Variação para S{index}: {totals['qias']-previous['qias']:+d} QIAs · {totals['changes']-previous['changes']:+d} trocas")
         st.download_button("BAIXAR RANKING PNG",png,file_name=f"ranking-conciliacao-{view.lower()}-{start.isoformat()}.png",mime="image/png",key="conc_download")
     body()
