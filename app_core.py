@@ -1542,8 +1542,9 @@ def weekly_tiers(cfg):
     return sorted(cfg.get("premiacao_semanal",[]),key=lambda x:int(x.get("vendas",0)))
 
 def weekly_tiers_for_period(cfg,week_start=None,week_end=None):
-    # Exceção válida somente para a semana em andamento de 30/11 a 06/12/2026.
-    if week_end==date(2026,12,6) and week_start in (date(2026,11,30),date(2026,12,1)):
+    # Exceção temporária: somente na semana corrente de 30/11 a 06/12/2026.
+    today=datetime.now(RECIFE_TZ).date()
+    if week_end==date(2026,12,6) and week_start==date(2026,12,1) and date(2026,11,30)<=today<=date(2026,12,6):
         return [{"vendas":12,"premio":50},{"vendas":14,"premio":100},{"vendas":18,"premio":150}]
     return weekly_tiers(cfg)
 
