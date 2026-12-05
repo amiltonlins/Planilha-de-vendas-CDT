@@ -311,18 +311,7 @@ def save_conciliation_settings(base, *, registry=None, goals=None):
 
 def load_published(base, force_refresh=False):
     if remote_persistence_enabled():
-        try:
-            # Compatibilidade com wrappers de cache/instalação usados em versões
-            # já carregadas pelo Streamlit, que podem expor load() sem parâmetros.
-            if force_refresh:
-                try:
-                    payload=load_remote_payload(force_refresh=True)
-                except TypeError as cache_signature_error:
-                    if "force_refresh" not in str(cache_signature_error):
-                        raise
-                    payload=load_remote_payload()
-            else:
-                payload=load_remote_payload()
+        try:payload=load_remote_payload(force_refresh=force_refresh)
         except RemotePersistenceError as exc:
             raise RuntimeError(f"Não foi possível carregar os dados permanentes: {exc}") from exc
         if payload is not None:
