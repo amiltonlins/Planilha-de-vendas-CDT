@@ -1,8 +1,11 @@
 """Persistência remota do estado publicado pelo Painel Comercial Afogados."""
 from __future__ import annotations
 
+import copy
 import json
 import os
+import threading
+import time
 from datetime import datetime, timezone
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -19,6 +22,30 @@ class RemotePersistenceError(RuntimeError):
 
 
 _remote_config: dict[str, str] | None = None
+
+# Cache curto para evitar uma chamada HTTP ao Supabase em cada rerun do Streamlit.
+_REMOTE_CACHE_TTL_SECONDS = 10
+_remote_payload_cache: dict | None = None
+_remote_payload_cache_at = 0.0
+_remote_payload_cache_key: tuple | None = None
+_remote_payload_cache_ready = False
+_remote_payload_cache_lock = threading.Lock()
+
+
+def _remote_cache_key() -> tuple | None:
+    if _remote_config is None:
+        return None
+    return tuple(_remote_config.get(key, "") for key in ("url", "publishable_key", "storage_token"))
+
+
+def _clear_remote_payload_cache() -> None:
+    global _remote_payload_cache, _remote_payload_cache_at
+    global _remote_payload_cache_key, _remote_payload_cache_ready
+    with _remote_payload_cache_lock:
+        _remote_payload_cache = None
+        _remote_payload_cache_at = 0.0
+        _remote_payload_cache_key = None
+        _remote_payload_cache_ready = False
 
 
 def _streamlit_secret(st, name: str) -> str:
@@ -94,19 +121,40 @@ def _request(method: str, query: str, body=None, prefer: str = ""):
         ) from exc
 
 
-def load_remote_payload() -> dict | None:
+def load_remote_payload(force_refresh: bool = False) -> dict | None:
+    """Carrega o estado remoto com cache curto e cópia isolada por chamada."""
+    global _remote_payload_cache, _remote_payload_cache_at
+    global _remote_payload_cache_key, _remote_payload_cache_ready
     if not remote_persistence_enabled():
         return None
+
+    cache_key = _remote_cache_key()
+    now = time.monotonic()
+    with _remote_payload_cache_lock:
+        cache_is_fresh = (
+            _remote_payload_cache_ready
+            and _remote_payload_cache_key == cache_key
+            and now - _remote_payload_cache_at < _REMOTE_CACHE_TTL_SECONDS
+        )
+        if cache_is_fresh and not force_refresh:
+            return copy.deepcopy(_remote_payload_cache)
+
     result = _request(
         "GET",
         f"?state_key=eq.{STATE_KEY}&select=payload&limit=1",
     )
-    if not result:
-        return None
-    payload = result[0].get("payload")
-    if not isinstance(payload, dict):
-        raise RemotePersistenceError("O estado permanente retornado é inválido.")
-    return payload
+    payload = None
+    if result:
+        payload = result[0].get("payload")
+        if not isinstance(payload, dict):
+            raise RemotePersistenceError("O estado permanente retornado é inválido.")
+
+    with _remote_payload_cache_lock:
+        _remote_payload_cache = copy.deepcopy(payload)
+        _remote_payload_cache_at = time.monotonic()
+        _remote_payload_cache_key = cache_key
+        _remote_payload_cache_ready = True
+    return copy.deepcopy(payload)
 
 
 def save_remote_payload(payload: dict) -> None:
@@ -123,3 +171,5 @@ def save_remote_payload(payload: dict) -> None:
         [record],
         prefer="resolution=merge-duplicates,return=minimal",
     )
+    # Uma gravação confirmada nunca pode deixar dados antigos no cache local.
+    _clear_remote_payload_cache()
