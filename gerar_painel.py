@@ -198,7 +198,7 @@ def summarize(rows, cfg):
         exceptional_week=(date(2026,12,1),date(2026,12,6))
         exceptional_tiers=[{"vendas":12,"premio":50},{"vendas":14,"premio":100},{"vendas":18,"premio":150}]
         prizes=[
-            weekly_prize(x, exceptional_tiers if (week_range==exceptional_week and date(2026,11,30)<=today<=date(2026,12,6)) else cfg["premiacao_semanal"])
+            weekly_prize(x, exceptional_tiers if (week_range[1]==date(2026,12,6) and week_range[0] in (date(2026,11,30),date(2026,12,1)) and date(2026,11,30)<=today<=date(2026,12,6)) else cfg["premiacao_semanal"])
             if local_seller else 0
             for x,week_range in zip(weeks,weeks_ranges)
         ]
